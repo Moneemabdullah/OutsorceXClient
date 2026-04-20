@@ -1,66 +1,111 @@
-'use client';
+/* eslint-disable @typescript-eslint/no-explicit-any */
+"use client";
 
-import { useState, use } from 'react';
-import Link from 'next/link';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Loader2 } from 'lucide-react';
-import apiClient from '@/lib/axios';
+import { Button } from "@/components/ui/button";
+import {
+    Dialog,
+    DialogClose,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { useVerifyEmail } from "@/hooks/useAuth";
+import { Loader2 } from "lucide-react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { useState } from "react";
 
-export default function VerifyEmailPage({ searchParams }: { searchParams: Promise<{ token?: string }> }) {
-  const params = use(searchParams);
-  const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
-  const [errorMsg, setErrorMsg] = useState<string>('Verifying...');
+export default function VerifyEmailPage() {
+    const searchParams = useSearchParams();
+    const emailFromQuery = searchParams.get("email") || "";
+    const verifyEmail = useVerifyEmail();
+    const [email, setEmail] = useState(emailFromQuery);
+    const [otp, setOtp] = useState("");
+    const [status, setStatus] = useState<
+        "idle" | "loading" | "success" | "error"
+    >("idle");
+    const [errorMsg, setErrorMsg] = useState("");
 
-  useState(() => {
-    const verifyEmail = async () => {
-      if (!params.token) {
-        setStatus('error');
-        setErrorMsg('Invalid verification token');
-        return;
-      }
-      try {
-        await apiClient.post('/auth/verify-email', { token: params.token });
-        setStatus('success');
-        setErrorMsg('');
-      } catch (err: any) {
-        setStatus('error');
-        setErrorMsg(err.response?.data?.message || 'Verification failed');
-      }
+    const onVerify = async () => {
+        if (!email || !otp) {
+            setStatus("error");
+            setErrorMsg("Email and OTP are required");
+            return;
+        }
+
+        setStatus("loading");
+        setErrorMsg("");
+
+        try {
+            await verifyEmail.mutateAsync({ email, otp });
+            setStatus("success");
+        } catch (err: any) {
+            setStatus("error");
+            setErrorMsg(err?.response?.data?.message || "Verification failed");
+        }
     };
-    verifyEmail();
-  });
 
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4">
-      <Card className="w-full max-w-md">
-        <CardHeader className="space-y-1 text-center">
-          <CardTitle className="text-2xl font-bold">Email Verification</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {status === 'loading' && (
-            <div className="flex items-center justify-center py-8">
-              <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
-            </div>
-          )}
-          {status === 'success' && (
-            <div className="text-center">
-              <p className="text-green-600 mb-4">Email verified successfully!</p>
-              <Link href="/login">
-                <Button>Go to Login</Button>
-              </Link>
-            </div>
-          )}
-          {status === 'error' && (
-            <div className="text-center">
-              <p className="text-red-600 mb-4">{errorMsg}</p>
-              <Link href="/login">
-                <Button variant="outline">Back to Login</Button>
-              </Link>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-    </div>
-  );
+    return (
+        <Dialog open onOpenChange={() => undefined}>
+            <DialogContent className="max-w-lg bg-card/95 backdrop-blur-xl">
+                <DialogClose />
+                <DialogHeader>
+                    <DialogTitle>Email Verification</DialogTitle>
+                    <DialogDescription>
+                        Enter the OTP sent to your email
+                    </DialogDescription>
+                </DialogHeader>
+                <div className="pt-2">
+                    {(status === "idle" || status === "error") && (
+                        <div className="space-y-4">
+                            <Input
+                                type="email"
+                                placeholder="Email"
+                                value={email}
+                                onChange={(e) => setEmail(e.target.value)}
+                                disabled={verifyEmail.isPending}
+                            />
+                            <Input
+                                placeholder="OTP"
+                                value={otp}
+                                onChange={(e) => setOtp(e.target.value)}
+                                disabled={verifyEmail.isPending}
+                            />
+                            <Button
+                                className="w-full"
+                                onClick={onVerify}
+                                disabled={verifyEmail.isPending}
+                            >
+                                Verify Email
+                            </Button>
+                            {status === "error" && (
+                                <p className="text-red-600 text-sm text-center">
+                                    {errorMsg}
+                                </p>
+                            )}
+                        </div>
+                    )}
+
+                    {status === "loading" && (
+                        <div className="flex items-center justify-center py-8">
+                            <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+                        </div>
+                    )}
+
+                    {status === "success" && (
+                        <div className="text-center">
+                            <p className="text-green-600 mb-4">
+                                Email verified successfully!
+                            </p>
+                            <Link href="/login">
+                                <Button>Go to Login</Button>
+                            </Link>
+                        </div>
+                    )}
+                </div>
+            </DialogContent>
+        </Dialog>
+    );
 }

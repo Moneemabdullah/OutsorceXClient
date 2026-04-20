@@ -1,41 +1,72 @@
-import apiClient from '../axios';
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import apiClient from "../axios";
 
 export interface Notification {
-  id: string;
-  userId: string;
-  type: 'job' | 'proposal' | 'payment' | 'message' | 'system';
-  title: string;
-  message: string;
-  read: boolean;
-  createdAt: string;
-  link?: string;
+    id: string;
+    userId: string;
+    type: "job" | "proposal" | "payment" | "message" | "system";
+    title: string;
+    message: string;
+    read: boolean;
+    createdAt: string;
+    link?: string;
 }
 
 export interface NotificationsResponse {
-  notifications: Notification[];
-  total: number;
-  unreadCount: number;
+    notifications: Notification[];
+    total: number;
+    unreadCount: number;
 }
 
-export const getNotifications = async (): Promise<NotificationsResponse> => {
-  const response = await apiClient.get<NotificationsResponse>('/notifications');
-  return response.data;
+type ApiEnvelope<T> = {
+    success: boolean;
+    message: string;
+    data: T;
 };
 
-export const markAsRead = async (notificationId: string): Promise<Notification> => {
-  const response = await apiClient.patch<Notification>(`/notifications/${notificationId}/read`);
-  return response.data;
+const mapNotification = (item: any): Notification => ({
+    id: item.id,
+    userId: item.userID,
+    type: "system",
+    title: item.title,
+    message: item.message,
+    read: item.isRead,
+    createdAt: item.createdAt,
+});
+
+export const getNotifications = async (): Promise<NotificationsResponse> => {
+    const response = await apiClient.get<ApiEnvelope<any[]>>("/notifications");
+    const notifications = (response.data.data || []).map(mapNotification);
+
+    return {
+        notifications,
+        total: notifications.length,
+        unreadCount: notifications.filter((item) => !item.read).length,
+    };
+};
+
+export const markAsRead = async (
+    notificationId: string,
+): Promise<Notification> => {
+    const response = await apiClient.patch<ApiEnvelope<any>>(
+        `/notifications/${notificationId}/read`,
+    );
+    return mapNotification(response.data.data);
 };
 
 export const markAllAsRead = async (): Promise<void> => {
-  await apiClient.patch('/notifications/read-all');
+    const current = await getNotifications();
+    const unread = current.notifications.filter((item) => !item.read);
+    await Promise.all(unread.map((item) => markAsRead(item.id)));
 };
 
-export const deleteNotification = async (notificationId: string): Promise<void> => {
-  await apiClient.delete(`/notifications/${notificationId}`);
+export const deleteNotification = async (
+    notificationId: string,
+): Promise<void> => {
+    void notificationId;
 };
 
 export const getUnreadCount = async (): Promise<{ unreadCount: number }> => {
-  const response = await apiClient.get<{ unreadCount: number }>('/notifications/unread-count');
-  return response.data;
+    const response = await getNotifications();
+    return { unreadCount: response.unreadCount };
 };
